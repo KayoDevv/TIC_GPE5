@@ -1,0 +1,111 @@
+/* Canonical Charon graphic chart tokens shared across desktop, web and extension surfaces. */
+
+:root,
+:host,
+.theme-light {
+  color-scheme: light;
+
+  --font-display: 'Cinzel', Georgia, serif;
+  --font-serif: 'Spectral', Georgia, serif;
+  --font-sans: 'Spectral', Georgia, serif;
+  --font-mono: 'Space Mono', ui-monospace, Menlo, monospace;
+
+  --shell-width: 360px;
+
+  --bg: #f4f1e8;
+  --bg-alt: #ece7da;
+  --card: #fbf9f3;
+  --card-2: #ece7da;
+  --card-inset: #f4f1e8;
+  --border: #ded7c5;
+  --border-strong: #c9c0a9;
+  --border-2: #c9c0a9;
+
+  --text: #1c1b16;
+  --text-2: #3e3a30;
+  --muted: #6b6552;
+  --faint: #8a8170;
+
+  --gold: #b08d57;
+  --gold-2: #c7a66e;
+  --gold-deep: #936f3c;
+  --gold-darker: #7a5e32;
+  --gold-soft: rgba(176, 141, 87, 0.1);
+
+  --or: var(--gold);
+  --or-deep: var(--gold-deep);
+  --or-soft: var(--gold-soft);
+  --accent-text: var(--gold-deep);
+
+  --idle: #8a8170;
+  --safe: #3f6f5e;
+  --safe-bg: rgba(63, 111, 94, 0.1);
+  --warn: #b07d24;
+  --warn-bg: rgba(176, 125, 36, 0.1);
+  --danger: #a8322a;
+  --danger-bg: rgba(168, 50, 42, 0.1);
+
+  --allowed: var(--safe);
+  --allowed-bg: var(--safe-bg);
+  --warning: var(--warn);
+  --warning-bg: var(--warn-bg);
+  --blocked: var(--danger);
+  --blocked-bg: var(--danger-bg);
+
+  --shadow: 0 2px 6px rgba(28, 27, 22, 0.06), 0 12px 28px rgba(28, 27, 22, 0.1);
+
+  --radius: 3px;
+
+  --space-xs: 4px;
+  --space-sm: 6px;
+  --space-md: 10px;
+  --space-lg: 14px;
+  --space-xl: 16px;
+
+  --text-size-verdict: 24px;
+  --text-size-title: 16px;
+  --text-size-body: 13px;
+  --text-size-small: 12px;
+  --text-size-label: 10px;
+  --text-size-overline: 9px;
+  --text-size-micro: 8px;
+
+  --tracking-title: 0.24em;
+  --tracking-overline: 0.22em;
+  --tracking-label: 0.14em;
+
+  --motion-fast: 180ms ease-out;
+}
+
+.theme-dark {
+  color-scheme: dark;
+
+  --bg: #1c1b16;
+  --bg-alt: #211f19;
+  --card: #26251e;
+  --card-2: #2e2c24;
+  --card-inset: #191813;
+  --border: rgba(244, 241, 232, 0.12);
+  --border-strong: rgba(244, 241, 232, 0.24);
+  --border-2: rgba(244, 241, 232, 0.24);
+
+  --text: #f4f1e8;
+  --text-2: #ded7c5;
+  --muted: #aba28c;
+  --faint: #8a8170;
+
+  --gold: #c7a66e;
+  --gold-2: #e0c68c;
+  --gold-deep: #b08d57;
+  --gold-soft: rgba(199, 166, 110, 0.12);
+  --accent-text: var(--gold);
+
+  --safe: #5e9c86;
+  --safe-bg: rgba(94, 156, 134, 0.18);
+  --warn: #daa63c;
+  --warn-bg: rgba(218, 166, 60, 0.18);
+  --danger: #d2564a;
+  --danger-bg: rgba(210, 86, 74, 0.2);
+
+  --shadow: 0 2px 6px rgba(0, 0, 0, 0.35), 0 12px 28px rgba(0, 0, 0, 0.45);
+}

@@ -18,10 +18,11 @@ VERDICT_DIR  := apps/workers/verdict_layer
 SINKHOLE_DIR := apps/sinkhole
 SHARED_DIR   := packages/core
 SCHEMAS_DIR  := packages/kafka-schemas
+UI_DIR       := packages/ui
 
-SERVICE_NAMES := BACKEND FRONTEND ML SANDBOX LLM VERDICT SINKHOLE SHARED SCHEMAS
+SERVICE_NAMES := BACKEND FRONTEND ML SANDBOX LLM VERDICT SINKHOLE SHARED SCHEMAS UI
 ALL_SVC_DIRS  := $(BACKEND_DIR) $(FRONTEND_DIR) $(ML_DIR) $(SANDBOX_DIR) \
-                 $(LLM_DIR) $(VERDICT_DIR) $(SINKHOLE_DIR) $(SHARED_DIR) $(SCHEMAS_DIR)
+                 $(LLM_DIR) $(VERDICT_DIR) $(SINKHOLE_DIR) $(SHARED_DIR) $(SCHEMAS_DIR) $(UI_DIR)
 
 # ── Service dispatch ──────────────────────────────────────────────────────────
 # make build LLM  ->  _SVC = LLM  ->  delegates to apps/workers/llm_layer
@@ -82,7 +83,7 @@ help:
 	@printf "$(_BOLD)$(_CYN)  ░╚════╝░╚═╝░░╚═╝╚═╝░░╚═╝╚═╝░░╚═╝░╚════╝░╚═╝░░╚══╝$(_RST)\n"
 	@printf "$(_DIM)  Zero-Trust Endpoint Analysis Platform$(_RST)\n"
 	@printf "\n"
-	@printf "$(_BOLD)$(_YLW)  SERVICES$(_RST)  $(_CYN)BACKEND$(_RST) · $(_CYN)FRONTEND$(_RST) · $(_CYN)ML$(_RST) · $(_CYN)SANDBOX$(_RST) · $(_CYN)LLM$(_RST) · $(_CYN)VERDICT$(_RST) · $(_CYN)SINKHOLE$(_RST) · $(_CYN)SHARED$(_RST) · $(_CYN)SCHEMAS$(_RST)\n"
+	@printf "$(_BOLD)$(_YLW)  SERVICES$(_RST)  $(_CYN)BACKEND$(_RST) · $(_CYN)FRONTEND$(_RST) · $(_CYN)ML$(_RST) · $(_CYN)SANDBOX$(_RST) · $(_CYN)LLM$(_RST) · $(_CYN)VERDICT$(_RST) · $(_CYN)SINKHOLE$(_RST) · $(_CYN)SHARED$(_RST) · $(_CYN)SCHEMAS$(_RST) · $(_CYN)UI$(_RST)\n"
 	@printf "\n"
 	@printf "$(_BOLD)$(_YLW)  USAGE$(_RST)     make <action> [SERVICE...]\n"
 	@printf "\n"
