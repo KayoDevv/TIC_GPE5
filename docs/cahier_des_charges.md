@@ -186,7 +186,7 @@ Revue du 2026-10-22. Légende des verdicts : **V** = le choix du code est valid�
 | # | Sujet | Verdict | Action | Prio |
 |---|---|---|---|---|
 | 1 | Nom « Zero-Trust » → « Charon » | V | CDC renommé en Charon (§1) | P3 |
-| 2 | F1 : interception du clic (Gmail/Outlook) vs glisser-déposer | **C** | Code à corriger : implémenter l'interception, ou basculer F1 en V2 | P1 |
+| 2 | F1 : interception automatique des PDF téléchargés (extension bloquée par Gmail/Outlook → agent desktop natif + quarantaine locale) | **V** | Implémenté dans `apps/desktop` (interception cross-dossiers + quarantaine atomique + politiques `AlwaysOpenPdfExternally`) | P1 |
 | 3 | Types : Office/PDF/exécutables/archives vs ML PDF seul + Sandbox ELF+PDF | **C** | Code : étendre la couverture (Office, archives) pour tenir le CDC | P2 |
 | 4 | Archives 200 Mo / 3 niveaux : aucune gestion | **C** | Code : implémenter la décompression bornée anti-zip-bomb | P3 |
 | 5 | Console admin « Bob » (IOC/logs) : seul Grafana existe | **C** | Code : construire la console admin V1 | P2 |
@@ -229,7 +229,7 @@ Revue du 2026-10-22. Légende des verdicts : **V** = le choix du code est valid�
 ### 5 · Performance et qualité
 | # | Sujet | Verdict | Action | Prio |
 |---|---|---|---|---|
-| 29 | Cache Redis des empreintes saines (KPI 90% < 2s) : aucun cache par empreinte | **C** | Code : implémenter le cache par empreinte, ou retirer le KPI | P2 |
+| 29 | Cache Redis des empreintes saines (KPI 90% < 2s) : cache par empreinte SHA-256 (TTL 120 min) | **V** | Implémenté dans `apps/core-backend` (`VerdictCache` Redis, verdicts terminaux `allowed`/`blocked`) | P2 |
 | 30 | Export Kafka pour Prometheus désactivé (KEDA lit le lag directement) | **V + C** | V pour le scaling ; C (activer l'export) seulement si tableau de bord voulu (§10/§13) | P3 |
 | 31 | Tests E2E Playwright : seul Vitest existe | **C** | Code : ajouter la suite E2E Playwright | P2 |
 | 32 | Recette 10 000 échantillons / faux positifs < 0,5% : outillage présent, pas de résultats | **C** | Lancer la campagne de recette et publier les chiffres | P1 |
