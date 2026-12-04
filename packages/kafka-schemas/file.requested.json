@@ -27,6 +27,18 @@
       },
       "required": ["sender", "subject", "body_text"]
     },
+    "download_context": {
+      "type": "object",
+      "description": "Optional provenance metadata when submitted by the desktop agent or manual upload",
+      "properties": {
+        "source_type": {
+          "type": "string",
+          "enum": ["email", "desktop_download", "manual_drop"]
+        },
+        "filename": {"type": "string"},
+        "local_folder": {"type": "string"}
+      }
+    },
     "timestamp": {
       "type": "string",
       "format": "date-time"

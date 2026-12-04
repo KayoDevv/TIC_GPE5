@@ -49,5 +49,7 @@ class Settings(BaseSettings):
     job_owner_ttl_seconds: int = 900
     # How long a verdict waits for its WebSocket (same bound as the Verdict Layer state).
     verdict_ttl_seconds: int = 300
+    # How long terminal (allowed/blocked) SHA-256 verdicts stay cached (120 min RGPD cap).
+    verdict_cache_ttl_seconds: int = 7200
 
     model_config = {"env_prefix": "", "env_file": ".env", "extra": "ignore"}

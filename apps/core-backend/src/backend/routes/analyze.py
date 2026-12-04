@@ -123,6 +123,25 @@ async def analyze(
             ).model_dump(),
         )
 
+    verdict_cache = getattr(request.app.state, "verdict_cache", None)
+    if verdict_cache is not None:
+        try:
+            cached_verdict = await verdict_cache.get(current_user.tenant_id, sha256)
+        except Exception as e:
+            logger.warning(f"Verdict cache lookup failed for sha256={sha256}: {e}")
+            cached_verdict = None
+
+        if cached_verdict is not None:
+            replayed = {**cached_verdict, "job_id": str(job_id)}
+            await request.app.state.verdict_mailbox.deliver(str(job_id), replayed)
+            logger.info(f"Cache hit for job_id={job_id}, sha256={sha256}")
+            return AnalyzeResponseDTO(job_id=job_id)
+
+        try:
+            await verdict_cache.track_job(str(job_id), current_user.tenant_id, sha256)
+        except Exception as e:
+            logger.warning(f"Verdict cache tracking failed for job {job_id}: {e}")
+
     # --- 1. Upload to S3 ---
     try:
         s3_url = await upload_file(

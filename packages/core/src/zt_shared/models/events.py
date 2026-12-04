@@ -15,6 +15,12 @@ class EmailContext(BaseModel):
     body_text: str = Field(default="", description="Email body content for the LLM")
 
 
+class DownloadContext(BaseModel):
+    source_type: Literal["email", "desktop_download", "manual_drop"]
+    filename: Optional[str] = None
+    local_folder: Optional[str] = None
+
+
 class FileRequestedEvent(BaseModel):
     job_id: UUID = Field(description="Unique ID of the analysis request")
     s3_url: str = Field(
@@ -25,6 +31,7 @@ class FileRequestedEvent(BaseModel):
         description="SHA-256 fingerprint of the file",
     )
     email_context: EmailContext
+    download_context: Optional[DownloadContext] = None
     timestamp: datetime
 
 
