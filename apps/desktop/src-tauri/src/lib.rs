@@ -10,7 +10,11 @@ use crate::config::{
     Theme, MAIN_WINDOW_LABEL, STATE_EVENT_NAME,
 };
 use crate::core::pdf_filter::QUARANTINE_DIR_NAME;
+use crate::core::verdict_cache::VerdictCache;
 use crate::shell::download_watcher::{start_download_watcher, DownloadWatcherHandle, WatchOutcome};
+use crate::shell::job_registry::{
+    spawn_manual_bytes_analysis, spawn_quarantined_analysis, sync_tray_visual_state,
+};
 use crate::shell::quarantine_store::{
     now_epoch_ms, purge_record, quarantine_file, recover_quarantine_dir, release_record,
     ApprovedReleases, QuarantineRecord,
@@ -30,6 +34,7 @@ pub struct DesktopRuntime {
     pub config: Mutex<DesktopConfig>,
     pub watcher_enabled: Arc<AtomicBool>,
     pub approved_releases: Arc<ApprovedReleases>,
+    pub verdict_cache: Mutex<VerdictCache>,
     pub quarantine_records: Mutex<HashMap<String, QuarantineRecord>>,
     pub jobs: Mutex<Vec<AnalysisSnapshot>>,
     pub history: Mutex<Vec<HistoryEntry>>,
@@ -57,6 +62,7 @@ impl DesktopRuntime {
             config: Mutex::new(config),
             watcher_enabled,
             approved_releases: Arc::new(ApprovedReleases::new()),
+            verdict_cache: Mutex::new(VerdictCache::new()),
             quarantine_records: Mutex::new(recovered_map),
             jobs: Mutex::new(recovered_jobs),
             history: Mutex::new(history),
@@ -87,15 +93,17 @@ impl DesktopRuntime {
         let _ = app.emit(STATE_EVENT_NAME, self.snapshot_payload());
     }
 
-    pub fn register_quarantined(&self, record: QuarantineRecord, app: &AppHandle) {
+    pub fn register_and_analyse(&self, record: QuarantineRecord, app: &AppHandle) {
         let snapshot = snapshot_from_record(&record);
         if let Ok(mut records) = self.quarantine_records.lock() {
-            records.insert(record.id.clone(), record);
+            records.insert(record.id.clone(), record.clone());
         }
         if let Ok(mut jobs) = self.jobs.lock() {
             jobs.insert(0, snapshot);
         }
         self.emit_state(app);
+        sync_tray_visual_state(app);
+        spawn_quarantined_analysis(app.clone(), record);
     }
 
     pub fn record_failure(&self, name: String, size: u64, error: String, app: &AppHandle) {
@@ -115,6 +123,7 @@ impl DesktopRuntime {
             jobs.insert(0, snapshot);
         }
         self.emit_state(app);
+        sync_tray_visual_state(app);
     }
 }
 
@@ -200,15 +209,14 @@ fn analyse_file_path(
     runtime: State<'_, DesktopRuntime>,
 ) -> Result<(), String> {
     let record = quarantine_file(&PathBuf::from(path))?;
-    runtime.register_quarantined(record, &app);
+    runtime.register_and_analyse(record, &app);
     Ok(())
 }
 
 #[tauri::command]
-fn analyse_file_bytes(name: String, _bytes: Vec<u8>) -> Result<(), String> {
-    Err(format!(
-        "Verdict client not yet connected for manual file: {name}"
-    ))
+fn analyse_file_bytes(name: String, bytes: Vec<u8>, app: AppHandle) -> Result<(), String> {
+    spawn_manual_bytes_analysis(app, name, bytes);
+    Ok(())
 }
 
 #[tauri::command]
@@ -235,6 +243,7 @@ fn release_quarantined_file(
         }
     }
     runtime.emit_state(&app);
+    sync_tray_visual_state(&app);
     Ok(())
 }
 
@@ -256,6 +265,7 @@ fn delete_quarantined_file(
         jobs.retain(|item| item.quarantine_id.as_deref() != Some(quarantine_id.as_str()));
     }
     runtime.emit_state(&app);
+    sync_tray_visual_state(&app);
     Ok(())
 }
 
@@ -293,6 +303,7 @@ fn dismiss_job(
     });
     drop(guard);
     runtime.emit_state(&app);
+    sync_tray_visual_state(&app);
     Ok(())
 }
 
@@ -300,7 +311,7 @@ fn handle_watch_outcome(outcome: WatchOutcome, app: &AppHandle) {
     let runtime = app.state::<DesktopRuntime>();
     match outcome {
         WatchOutcome::Ready(path) => match quarantine_file(&path) {
-            Ok(record) => runtime.register_quarantined(record, app),
+            Ok(record) => runtime.register_and_analyse(record, app),
             Err(err) => {
                 let name = path
                     .file_name()
@@ -327,6 +338,26 @@ fn handle_watch_outcome(outcome: WatchOutcome, app: &AppHandle) {
     }
 }
 
+fn resume_incomplete_quarantined(app: &AppHandle) {
+    let runtime = app.state::<DesktopRuntime>();
+    let pending: Vec<QuarantineRecord> = runtime
+        .quarantine_records
+        .lock()
+        .map(|records| {
+            records
+                .values()
+                .filter(|record| record.verdict.is_none())
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default();
+
+    for record in pending {
+        spawn_quarantined_analysis(app.clone(), record);
+    }
+    sync_tray_visual_state(app);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let runtime = DesktopRuntime::load(app_data_dir());
@@ -337,6 +368,7 @@ pub fn run() {
         .manage(runtime)
         .setup(|app| {
             install_tray(app.handle())?;
+            resume_incomplete_quarantined(app.handle());
             let state = app.state::<DesktopRuntime>();
             let watched = state
                 .config
@@ -358,7 +390,14 @@ pub fn run() {
                 let app_for_drop = app.handle().clone();
                 attach_window_hooks(&window, move |paths| {
                     for path in paths {
-                        handle_watch_outcome(WatchOutcome::Ready(path), &app_for_drop);
+                        if let Ok(bytes) = std::fs::read(&path) {
+                            let name = path
+                                .file_name()
+                                .and_then(|n| n.to_str())
+                                .unwrap_or("dropped.pdf")
+                                .to_string();
+                            spawn_manual_bytes_analysis(app_for_drop.clone(), name, bytes);
+                        }
                     }
                 });
             }
