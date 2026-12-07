@@ -347,4 +347,78 @@ mod tests {
         .unwrap_err();
         assert!(auth_err.contains("authentication failed"));
     }
+
+    #[tokio::test]
+    async fn surfaces_http_400_error_detail_and_client_deadline_timeout() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            if let Ok((mut stream, _)) = listener.accept().await {
+                let mut sink = vec![0u8; 4096];
+                let _ = stream.read(&mut sink).await;
+                let body =
+                    r#"{"detail":{"error":"FILE_TOO_LARGE","message":"File exceeds 35 MB"}}"#;
+                let resp = format!(
+                    "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = stream.write_all(resp.as_bytes()).await;
+            }
+        });
+
+        let err = submit_analysis(sample_submission(format!("http://{addr}"), "big.pdf"))
+            .await
+            .unwrap_err();
+        assert_eq!(err, "File exceeds 35 MB");
+
+        let slow_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let slow_addr = slow_listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            for _ in 0..2 {
+                let Ok((mut stream, _)) = slow_listener.accept().await else {
+                    break;
+                };
+                tokio::spawn(async move {
+                    let mut peek_buf = [0u8; 256];
+                    let n = stream.peek(&mut peek_buf).await.unwrap_or(0);
+                    let head = String::from_utf8_lossy(&peek_buf[..n]).to_string();
+                    if head.starts_with("POST") {
+                        let mut sink = vec![0u8; 4096];
+                        let _ = stream.read(&mut sink).await;
+                        let body = r#"{"job_id":"22222222-2222-2222-2222-222222222222"}"#;
+                        let resp = format!(
+                            "HTTP/1.1 202 Accepted\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                            body.len(),
+                            body
+                        );
+                        let _ = stream.write_all(resp.as_bytes()).await;
+                    } else if let Ok(_ws) = accept_async(stream).await {
+                        tokio::time::sleep(Duration::from_secs(5)).await;
+                    }
+                });
+            }
+        });
+
+        let outcome = run_remote_analysis(
+            sample_submission(format!("http://{slow_addr}"), "hang.pdf"),
+            Duration::from_millis(80),
+        )
+        .await
+        .unwrap();
+        assert!(matches!(outcome, VerdictOutcome::TimedOut { .. }));
+    }
+
+    #[test]
+    fn rejects_invalid_base_url_and_extracts_fallback_error_messages() {
+        assert!(build_websocket_url("not a url", "job-1", "tok").is_err());
+        assert_eq!(
+            extract_error_message(500, r#"{"message":"Storage unavailable"}"#),
+            "Storage unavailable"
+        );
+        assert_eq!(
+            extract_error_message(503, "non-json gateway error"),
+            "Analyze request failed (503)."
+        );
+    }
 }

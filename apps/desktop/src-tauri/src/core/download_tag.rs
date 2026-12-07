@@ -58,32 +58,46 @@ mod tests {
     fn recognises_internet_and_restricted_zone_identifiers() {
         let internet = "[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=https://mail.google.com/a.pdf\r\n";
         let local = "[ZoneTransfer]\r\nZoneId=0\r\n";
+        let intranet = "[ZoneTransfer]\nZoneId=1\n";
+        let trusted = "[ZoneTransfer]\nZoneId=2\n";
         let restricted = "[ZoneTransfer]\nZoneId=4\n";
 
         assert!(is_internet_zone_identifier(internet));
         assert!(is_internet_zone_identifier(restricted));
         assert!(!is_internet_zone_identifier(local));
+        assert!(!is_internet_zone_identifier(intranet));
+        assert!(!is_internet_zone_identifier(trusted));
+        assert!(!is_internet_zone_identifier(""));
     }
 
     #[test]
     fn extracts_custom_download_dir_from_chromium_preferences() {
         let json = r#"{"download":{"default_directory":"/Users/alice/Work/PDFs"}}"#;
+        let blank = r#"{"download":{"default_directory":"   "}}"#;
         assert_eq!(
             parse_chromium_download_dir(json),
             Some(PathBuf::from("/Users/alice/Work/PDFs"))
         );
+        assert_eq!(parse_chromium_download_dir(blank), None);
+        assert_eq!(parse_chromium_download_dir("{not-json"), None);
         assert_eq!(parse_chromium_download_dir("{}"), None);
     }
 
     #[test]
     fn extracts_custom_download_dir_from_firefox_prefs_js() {
-        let prefs = r#"
+        let unix_prefs = r#"
             user_pref("browser.download.folderList", 2);
             user_pref("browser.download.dir", "/home/alice/Invoices");
         "#;
+        let win_prefs = r#"user_pref("browser.download.dir", "D:\\Downloads\\PDFs");"#;
         assert_eq!(
-            parse_firefox_download_dir(prefs),
+            parse_firefox_download_dir(unix_prefs),
             Some(PathBuf::from("/home/alice/Invoices"))
         );
+        assert_eq!(
+            parse_firefox_download_dir(win_prefs),
+            Some(PathBuf::from(r"D:\Downloads\PDFs"))
+        );
+        assert_eq!(parse_firefox_download_dir(""), None);
     }
 }

@@ -378,3 +378,86 @@ pub fn spawn_manual_bytes_analysis(app: AppHandle, name: String, bytes: Vec<u8>)
         sync_tray_visual_state(&app);
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn snapshot_with(
+        phase: SessionPhase,
+        decision: Option<VerdictDecision>,
+        timed_out: bool,
+    ) -> AnalysisSnapshot {
+        AnalysisSnapshot {
+            phase,
+            file: Some(SessionFile {
+                name: "sample.pdf".to_string(),
+                size: 1024,
+            }),
+            started_at: Some(100),
+            verdict: decision.map(|final_decision| VerdictMessage {
+                job_id: "job-1".to_string(),
+                final_decision,
+                user_explanation: None,
+                technical_summary: None,
+                timestamp: "2026-12-07T10:00:00Z".to_string(),
+            }),
+            job_id: Some("job-1".to_string()),
+            timed_out,
+            error: None,
+            quarantine_id: None,
+            quarantine_status: QuarantineStatus::None,
+            released_path: None,
+        }
+    }
+
+    #[test]
+    fn derives_tray_state_by_highest_severity_precedence() {
+        assert_eq!(derive_tray_state(&[]), TrayVisualState::Idle);
+        assert_eq!(
+            derive_tray_state(&[snapshot_with(
+                SessionPhase::Completed,
+                Some(VerdictDecision::Allowed),
+                false
+            )]),
+            TrayVisualState::Allowed
+        );
+        assert_eq!(
+            derive_tray_state(&[
+                snapshot_with(
+                    SessionPhase::Completed,
+                    Some(VerdictDecision::Allowed),
+                    false
+                ),
+                snapshot_with(SessionPhase::Completed, None, true),
+            ]),
+            TrayVisualState::Warning
+        );
+        assert_eq!(
+            derive_tray_state(&[
+                snapshot_with(
+                    SessionPhase::Completed,
+                    Some(VerdictDecision::Warning),
+                    false
+                ),
+                snapshot_with(
+                    SessionPhase::Completed,
+                    Some(VerdictDecision::Blocked),
+                    false
+                ),
+            ]),
+            TrayVisualState::Blocked
+        );
+        assert_eq!(
+            derive_tray_state(&[
+                snapshot_with(
+                    SessionPhase::Completed,
+                    Some(VerdictDecision::Blocked),
+                    false
+                ),
+                snapshot_with(SessionPhase::Analyzing, None, false),
+            ]),
+            TrayVisualState::Analyzing
+        );
+    }
+}

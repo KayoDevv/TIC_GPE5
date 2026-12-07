@@ -248,8 +248,9 @@ fn evaluate_and_dispatch<F>(
     on_outcome(WatchOutcome::Ready(path));
 }
 
-pub fn start_download_watcher<F>(
-    configured_folders: &[String],
+pub fn start_watcher_on_dirs<F>(
+    watch_roots: Vec<(PathBuf, RecursiveMode)>,
+    explicit_dirs: Vec<PathBuf>,
     enabled: Arc<AtomicBool>,
     approved: Arc<ApprovedReleases>,
     on_outcome: F,
@@ -257,12 +258,6 @@ pub fn start_download_watcher<F>(
 where
     F: Fn(WatchOutcome) + Send + Sync + 'static,
 {
-    let mut explicit_dirs: Vec<PathBuf> = configured_folders.iter().map(PathBuf::from).collect();
-    if let Some(downloads) = dirs::download_dir() {
-        explicit_dirs.push(downloads);
-    }
-    explicit_dirs.extend(discover_browser_download_dirs());
-
     let explicit_shared = Arc::new(explicit_dirs);
     let callback = Arc::new(on_outcome);
 
@@ -287,9 +282,33 @@ where
     })
     .map_err(|err| format!("Failed to initialise OS file watcher: {err}"))?;
 
-    for (root, mode) in build_watch_roots(configured_folders) {
+    for (root, mode) in watch_roots {
         let _ = watcher.watch(&root, mode);
     }
 
     Ok(DownloadWatcherHandle { _watcher: watcher })
+}
+
+pub fn start_download_watcher<F>(
+    configured_folders: &[String],
+    enabled: Arc<AtomicBool>,
+    approved: Arc<ApprovedReleases>,
+    on_outcome: F,
+) -> Result<DownloadWatcherHandle, String>
+where
+    F: Fn(WatchOutcome) + Send + Sync + 'static,
+{
+    let mut explicit_dirs: Vec<PathBuf> = configured_folders.iter().map(PathBuf::from).collect();
+    if let Some(downloads) = dirs::download_dir() {
+        explicit_dirs.push(downloads);
+    }
+    explicit_dirs.extend(discover_browser_download_dirs());
+
+    start_watcher_on_dirs(
+        build_watch_roots(configured_folders),
+        explicit_dirs,
+        enabled,
+        approved,
+        on_outcome,
+    )
 }

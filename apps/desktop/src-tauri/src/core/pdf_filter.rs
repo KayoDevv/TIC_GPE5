@@ -100,12 +100,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn accepts_real_pdf_and_disguised_pdf_magic_header() {
+    fn accepts_real_pdf_exact_size_limit_uppercase_and_disguised_magic_header() {
         assert_eq!(
             evaluate_candidate(
                 Path::new("/Users/alice/Downloads/invoice.pdf"),
                 b"%PDF-1.7",
                 4096
+            ),
+            FilterVerdict::Accept
+        );
+        assert_eq!(
+            evaluate_candidate(
+                Path::new("/Users/alice/Downloads/REPORT.PDF"),
+                b"not-magic",
+                MAX_UPLOAD_BYTES
             ),
             FilterVerdict::Accept
         );
@@ -120,33 +128,49 @@ mod tests {
     }
 
     #[test]
-    fn ignores_browser_temp_files_quarantine_and_non_pdfs() {
+    fn ignores_empty_files_browser_temp_files_quarantine_and_non_pdfs() {
         assert_eq!(
             evaluate_candidate(
-                Path::new("/Users/alice/Downloads/a.pdf.crdownload"),
+                Path::new("/Users/alice/Downloads/empty.pdf"),
                 b"%PDF-1.7",
-                512
+                0
             ),
             FilterVerdict::Ignore
         );
-        assert_eq!(
-            evaluate_candidate(
-                Path::new("/Users/alice/Downloads/.charon-quarantine/x.pdf"),
-                b"%PDF-1.7",
-                512
-            ),
-            FilterVerdict::Ignore
-        );
+        for temp in [
+            "a.pdf.crdownload",
+            "a.pdf.part",
+            "a.pdf.download",
+            "a.pdf.tmp",
+            "a.pdf.opdownload",
+            "a.pdf.filepart",
+            ".hidden.pdf",
+            "item.meta.json",
+        ] {
+            let path = Path::new("/Users/alice/Downloads").join(temp);
+            assert_eq!(
+                evaluate_candidate(&path, b"%PDF-1.7", 512),
+                FilterVerdict::Ignore
+            );
+        }
+        for ignored_dir in [
+            ".charon-quarantine",
+            ".git",
+            "node_modules",
+            "Library",
+            "AppData",
+            ".Trash",
+        ] {
+            let path = Path::new("/Users/alice")
+                .join(ignored_dir)
+                .join("invoice.pdf");
+            assert_eq!(
+                evaluate_candidate(&path, b"%PDF-1.7", 512),
+                FilterVerdict::Ignore
+            );
+        }
         assert_eq!(
             evaluate_candidate(Path::new("/Users/alice/Downloads/notes.txt"), b"hello", 512),
-            FilterVerdict::Ignore
-        );
-        assert_eq!(
-            evaluate_candidate(
-                Path::new("/Users/alice/repo/.git/invoice.pdf"),
-                b"%PDF-1.7",
-                512
-            ),
             FilterVerdict::Ignore
         );
     }

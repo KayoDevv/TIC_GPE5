@@ -97,3 +97,27 @@ jobs:
           cargo clippy --all-targets -- -D warnings
           cargo test
           cargo build
+
+  test-desktop-e2e:
+    name: E2E · apps/desktop (Playwright)
+    needs: test-ui
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            packages/ui/package-lock.json
+            apps/desktop/package-lock.json
+
+      - name: Install dependencies and Playwright Chromium
+        run: |
+          cd packages/ui && npm ci
+          cd ../../apps/desktop && npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E suite
+        run: make -C apps/desktop test-e2e

@@ -106,4 +106,24 @@ mod tests {
         assert!(cache.get("warn", 101).is_none());
         assert!(cache.get("blk", 101).is_none());
     }
+
+    #[test]
+    fn purges_expired_entries_while_preserving_fresh_entries() {
+        let mut cache = VerdictCache::with_ttl(100);
+        cache.insert(
+            "old".to_string(),
+            verdict_with(VerdictDecision::Allowed),
+            10,
+        );
+        cache.insert(
+            "fresh".to_string(),
+            verdict_with(VerdictDecision::Allowed),
+            80,
+        );
+
+        cache.purge_expired(120);
+
+        assert!(cache.get("old", 120).is_none());
+        assert!(cache.get("fresh", 120).is_some());
+    }
 }

@@ -95,18 +95,27 @@ mod tests {
     }
 
     #[test]
-    fn uniquifies_destination_when_file_already_exists() {
+    fn uniquifies_destination_with_and_without_extension() {
         let existing: HashSet<PathBuf> = HashSet::from([
             PathBuf::from("/tmp/Downloads/invoice.pdf"),
             PathBuf::from("/tmp/Downloads/invoice (1).pdf"),
+            PathBuf::from("/tmp/Downloads/document"),
         ]);
 
-        let resolved =
+        let resolved_pdf =
             resolve_non_colliding_path(Path::new("/tmp/Downloads/invoice.pdf"), |candidate| {
                 existing.contains(candidate)
             });
+        let resolved_plain =
+            resolve_non_colliding_path(Path::new("/tmp/Downloads/document"), |candidate| {
+                existing.contains(candidate)
+            });
 
-        assert_eq!(resolved, PathBuf::from("/tmp/Downloads/invoice (2).pdf"));
+        assert_eq!(
+            resolved_pdf,
+            PathBuf::from("/tmp/Downloads/invoice (2).pdf")
+        );
+        assert_eq!(resolved_plain, PathBuf::from("/tmp/Downloads/document (1)"));
     }
 
     #[test]
