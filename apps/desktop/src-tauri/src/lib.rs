@@ -313,6 +313,9 @@ fn handle_watch_outcome(outcome: WatchOutcome, app: &AppHandle) {
         WatchOutcome::Ready(path) => match quarantine_file(&path) {
             Ok(record) => runtime.register_and_analyse(record, app),
             Err(err) => {
+                if !path.exists() {
+                    return;
+                }
                 let name = path
                     .file_name()
                     .and_then(|n| n.to_str())

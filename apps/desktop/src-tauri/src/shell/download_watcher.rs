@@ -12,7 +12,7 @@ use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
@@ -97,43 +97,57 @@ fn firefox_prefs_candidates() -> Vec<PathBuf> {
     prefs
 }
 
+pub fn prune_nested_roots(mut candidates: Vec<PathBuf>) -> Vec<PathBuf> {
+    candidates.sort_by_key(|path| path.components().count());
+    let mut kept: Vec<PathBuf> = Vec::new();
+    for path in candidates {
+        if !kept.iter().any(|ancestor| path.starts_with(ancestor)) {
+            kept.push(path);
+        }
+    }
+    kept
+}
+
 pub fn build_watch_roots(configured_folders: &[String]) -> Vec<(PathBuf, RecursiveMode)> {
     let mut seen = HashSet::new();
-    let mut roots = Vec::new();
+    let mut candidates = Vec::new();
 
-    let mut push_root = |path: PathBuf, mode: RecursiveMode| {
+    let mut push_root = |path: PathBuf| {
         if path.is_dir() && seen.insert(path.clone()) {
-            roots.push((path, mode));
+            candidates.push(path);
         }
     };
 
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     if let Some(home) = dirs::home_dir() {
-        push_root(home, RecursiveMode::Recursive);
+        push_root(home);
     }
 
     #[cfg(target_os = "linux")]
     {
         if let Some(downloads) = dirs::download_dir() {
-            push_root(downloads, RecursiveMode::Recursive);
+            push_root(downloads);
         }
         if let Some(desktop) = dirs::desktop_dir() {
-            push_root(desktop, RecursiveMode::Recursive);
+            push_root(desktop);
         }
         if let Some(documents) = dirs::document_dir() {
-            push_root(documents, RecursiveMode::Recursive);
+            push_root(documents);
         }
     }
 
     for discovered in discover_browser_download_dirs() {
-        push_root(discovered, RecursiveMode::Recursive);
+        push_root(discovered);
     }
 
     for raw in configured_folders {
-        push_root(PathBuf::from(raw), RecursiveMode::Recursive);
+        push_root(PathBuf::from(raw));
     }
 
-    roots
+    prune_nested_roots(candidates)
+        .into_iter()
+        .map(|path| (path, RecursiveMode::Recursive))
+        .collect()
 }
 
 fn is_in_explicit_download_dir(path: &Path, explicit_dirs: &[PathBuf]) -> bool {
@@ -248,6 +262,29 @@ fn evaluate_and_dispatch<F>(
     on_outcome(WatchOutcome::Ready(path));
 }
 
+struct InFlightClaim {
+    path: PathBuf,
+    in_flight: Arc<Mutex<HashSet<PathBuf>>>,
+}
+
+impl InFlightClaim {
+    fn try_acquire(in_flight: Arc<Mutex<HashSet<PathBuf>>>, path: PathBuf) -> Option<Self> {
+        let inserted = in_flight
+            .lock()
+            .map(|mut set| set.insert(path.clone()))
+            .unwrap_or(false);
+        inserted.then_some(Self { path, in_flight })
+    }
+}
+
+impl Drop for InFlightClaim {
+    fn drop(&mut self) {
+        if let Ok(mut set) = self.in_flight.lock() {
+            set.remove(&self.path);
+        }
+    }
+}
+
 pub fn start_watcher_on_dirs<F>(
     watch_roots: Vec<(PathBuf, RecursiveMode)>,
     explicit_dirs: Vec<PathBuf>,
@@ -260,6 +297,7 @@ where
 {
     let explicit_shared = Arc::new(explicit_dirs);
     let callback = Arc::new(on_outcome);
+    let in_flight: Arc<Mutex<HashSet<PathBuf>>> = Arc::new(Mutex::new(HashSet::new()));
 
     let mut watcher = notify::recommended_watcher(move |result: Result<Event, notify::Error>| {
         if !enabled.load(Ordering::Relaxed) {
@@ -272,10 +310,15 @@ where
             return;
         }
         for path in event.paths {
+            let Some(claim) = InFlightClaim::try_acquire(Arc::clone(&in_flight), path.clone())
+            else {
+                continue;
+            };
             let explicit = Arc::clone(&explicit_shared);
             let approved_clone = Arc::clone(&approved);
             let cb = Arc::clone(&callback);
             thread::spawn(move || {
+                let _guard = claim;
                 evaluate_and_dispatch(path, &explicit, &approved_clone, cb.as_ref());
             });
         }
@@ -311,4 +354,42 @@ where
         approved,
         on_outcome,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prunes_nested_watch_roots_covered_by_ancestor() {
+        let pruned = prune_nested_roots(vec![
+            PathBuf::from("/Users/alice/Downloads"),
+            PathBuf::from("/Users/alice"),
+            PathBuf::from("/Users/alice/Desktop/Work"),
+            PathBuf::from("/Volumes/External/Downloads"),
+        ]);
+
+        assert_eq!(
+            pruned,
+            vec![
+                PathBuf::from("/Users/alice"),
+                PathBuf::from("/Volumes/External/Downloads"),
+            ]
+        );
+    }
+
+    #[test]
+    fn deduplicates_concurrent_in_flight_claims_until_released() {
+        let in_flight = Arc::new(Mutex::new(HashSet::new()));
+        let path = PathBuf::from("/Users/alice/Downloads/invoice.pdf");
+
+        let first = InFlightClaim::try_acquire(Arc::clone(&in_flight), path.clone());
+        let duplicate = InFlightClaim::try_acquire(Arc::clone(&in_flight), path.clone());
+
+        assert!(first.is_some());
+        assert!(duplicate.is_none());
+
+        drop(first);
+        assert!(InFlightClaim::try_acquire(in_flight, path).is_some());
+    }
 }
