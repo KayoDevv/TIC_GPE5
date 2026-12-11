@@ -5,6 +5,7 @@ import pytest
 from pydantic import ValidationError
 
 from zt_shared.models.events import (
+    DownloadContext,
     FileRequestedEvent,
     Ioc,
     LlmLayerResultEvent,
@@ -23,6 +24,25 @@ def test_file_requested_event_valid(valid_email_context):
         timestamp=datetime.now()
     )
     assert event.sha256 == "a"*64
+    assert event.download_context is None
+
+
+def test_file_requested_event_accepts_optional_download_context(valid_email_context):
+    context = DownloadContext(
+        source_type="desktop_download",
+        filename="invoice.pdf",
+        local_folder="/Users/alice/Downloads",
+    )
+    event = FileRequestedEvent(
+        job_id=uuid4(),
+        s3_url="s3://bucket/invoice.pdf",
+        sha256="b" * 64,
+        email_context=valid_email_context,
+        download_context=context,
+        timestamp=datetime.now(),
+    )
+    assert event.download_context is not None
+    assert event.download_context.source_type == "desktop_download"
 
 def test_file_requested_event_invalid_sha256(valid_email_context):
     with pytest.raises(ValidationError):

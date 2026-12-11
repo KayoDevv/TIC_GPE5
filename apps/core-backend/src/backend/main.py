@@ -13,6 +13,7 @@ from backend.routes.analyze import router as analyze_router
 from backend.routes.health import router as health_router
 from backend.routes.ws import router as ws_router
 from backend.services.storage import create_s3_client
+from backend.services.verdict_cache import VerdictCache
 from backend.services.verdict_consumer import build_verdict_handler
 from backend.services.verdict_mailbox import VerdictMailbox
 
@@ -46,12 +47,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     mailbox = VerdictMailbox(
         redis, settings.job_owner_ttl_seconds, settings.verdict_ttl_seconds
     )
+    verdict_cache = VerdictCache(
+        redis, settings.verdict_cache_ttl_seconds, settings.job_owner_ttl_seconds
+    )
     verdict_subscriber = KafkaSubscriber(
         bootstrap_servers=settings.kafka_bootstrap_servers,
         group_id=settings.kafka_consumer_group_id,
         topic=settings.kafka_topic_verdict_result,
         model=VerdictResultEvent,
-        handler=build_verdict_handler(mailbox),
+        handler=build_verdict_handler(mailbox, cache=verdict_cache),
     )
     # start() runs the consume loop, so it must live in its own task.
     verdict_task = asyncio.create_task(verdict_subscriber.start())
@@ -59,6 +63,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.publisher = publisher
     app.state.s3_client = s3_client
     app.state.verdict_mailbox = mailbox
+    app.state.verdict_cache = verdict_cache
     app.state.verdict_subscriber = verdict_subscriber
 
     logger.info("Core Backend started.")

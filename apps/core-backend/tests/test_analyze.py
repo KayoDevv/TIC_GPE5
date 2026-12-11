@@ -229,3 +229,57 @@ class TestAnalyzeRoute:
         assert response.json()["error"] == "JOB_REGISTRATION_FAILED"
         mock_upload.assert_not_awaited()
         mock_publisher.publish.assert_not_awaited()
+
+    async def test_verdict_cache_hit_short_circuits_upload_and_kafka(self) -> None:
+        app, mock_publisher = _create_test_app()
+        cache = AsyncMock()
+        cache.get.return_value = {
+            "job_id": "previous-job",
+            "final_decision": "allowed",
+            "user_explanation": None,
+            "technical_summary": None,
+            "timestamp": "2026-12-03T12:00:00Z",
+        }
+        app.state.verdict_cache = cache
+
+        with patch("backend.routes.analyze.upload_file", new_callable=AsyncMock) as mock_upload:
+            transport = ASGITransport(app=app)
+            async with AsyncClient(transport=transport, base_url="http://test") as client:
+                response = await client.post(
+                    "/api/v1/analyze",
+                    data=VALID_FORM_DATA,
+                    files=[SMALL_FILE],
+                    headers={"Authorization": "Bearer fake-token"},
+                )
+
+        assert response.status_code == 202
+        body = response.json()
+        mock_upload.assert_not_awaited()
+        mock_publisher.publish.assert_not_awaited()
+        app.state.verdict_mailbox.deliver.assert_awaited_once()
+        delivered_id, delivered_payload = app.state.verdict_mailbox.deliver.await_args.args
+        assert delivered_id == body["job_id"]
+        assert delivered_payload["job_id"] == body["job_id"]
+        assert delivered_payload["final_decision"] == "allowed"
+
+    async def test_verdict_cache_failure_falls_back_to_full_pipeline(self) -> None:
+        app, mock_publisher = _create_test_app()
+        cache = AsyncMock()
+        cache.get.side_effect = RuntimeError("Redis blip")
+        cache.track_job.side_effect = RuntimeError("Redis blip")
+        app.state.verdict_cache = cache
+
+        with patch("backend.routes.analyze.upload_file", new_callable=AsyncMock) as mock_upload:
+            mock_upload.return_value = "s3://zero-trust-files/id/facture.pdf"
+            transport = ASGITransport(app=app)
+            async with AsyncClient(transport=transport, base_url="http://test") as client:
+                response = await client.post(
+                    "/api/v1/analyze",
+                    data=VALID_FORM_DATA,
+                    files=[SMALL_FILE],
+                    headers={"Authorization": "Bearer fake-token"},
+                )
+
+        assert response.status_code == 202
+        mock_upload.assert_awaited_once()
+        mock_publisher.publish.assert_awaited_once()

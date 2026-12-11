@@ -27,3 +27,22 @@ class TestBuildVerdictHandler:
         assert delivered_job_id == str(job_id)
         assert payload["job_id"] == str(job_id)
         assert payload["final_decision"] == "blocked"
+
+    async def test_handler_populates_cache_when_provided(self) -> None:
+        mailbox = AsyncMock()
+        cache = AsyncMock()
+        job_id = uuid4()
+
+        handler = build_verdict_handler(mailbox, cache=cache)
+        event = VerdictResultEvent(
+            job_id=job_id,
+            final_decision="allowed",
+            timestamp=datetime.now(timezone.utc),
+        )
+        await handler(event)
+
+        mailbox.deliver.assert_awaited_once()
+        cache.store_from_job.assert_awaited_once()
+        cached_job_id, payload = cache.store_from_job.await_args.args
+        assert cached_job_id == str(job_id)
+        assert payload["final_decision"] == "allowed"
